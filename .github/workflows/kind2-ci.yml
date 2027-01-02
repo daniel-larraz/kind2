@@ -200,6 +200,16 @@ jobs:
       if: runner.os != 'Windows'
       run: opam exec make test
 
+    # `make test` builds kmoxi on the other platforms. Its tests skip themselves
+    # when it is missing.
+    - name: Build kmoxi (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        opam exec -- dune build -p kmoxi @install
+        opam exec -- dune install -p kmoxi --sections=bin --prefix .
+        ./bin/kmoxi.exe --version
+
     - name: Run ounit and regression tests (Windows)
       if: runner.os == 'Windows'
       shell: bash

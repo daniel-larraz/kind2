@@ -457,12 +457,12 @@ def run_kmoxi_process(
             f"{e.output.decode('utf-8', errors='replace')}"
             f"{e.errors.decode('utf-8', errors='replace')}"
         )
-    return CompletedProcess(
-        command,
-        res.returncode,
-        res.stdout.decode("utf-8", errors="replace"),
-        res.stderr.decode("utf-8", errors="replace"),
+    # Lines end with "\r\n" on Windows
+    stdout, stderr = (
+        out.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        for out in (res.stdout, res.stderr)
     )
+    return CompletedProcess(command, res.returncode, stdout, stderr)
 
 
 # The answer to a query in a check-system response, as kmoxi prints it:
