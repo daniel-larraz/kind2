@@ -17,6 +17,7 @@ concurrency:
 env:
   Z3_VERSION: "5.5.0"
   SMTINTERPOL_VERSION: "2.5-1388-ga5a4ab0c"
+  BITWUZLA_VERSION: "0.11.1"
 
 jobs:
   kind2-build:
@@ -27,9 +28,11 @@ jobs:
           - name: linux-x86_64
             os: ubuntu-latest
             ocaml-version: 5.5.1
+            bitwuzla: Bitwuzla-Linux-x86_64-static
           - name: linux-arm64
             os: ubuntu-24.04-arm
             ocaml-version: 5.5.1
+            bitwuzla: Bitwuzla-Linux-arm64-static
           - name: macos-x86_64
             os: macos-15-intel
             ocaml-version: 5.5.1
@@ -39,6 +42,7 @@ jobs:
           - name: windows-x86_64
             os: windows-latest
             ocaml-version: 5.5.1
+            bitwuzla: Bitwuzla-Win64-x86_64-static
 
     runs-on: ${{ matrix.os }}
 
@@ -117,6 +121,48 @@ jobs:
         curl -fsSL --retry 8 -o solver-bin/smtinterpol.jar \
           "https://repo1.maven.org/maven2/de/uni-freiburg/informatik/ultimate/smtinterpol/${SMTINTERPOL_VERSION}/smtinterpol-${SMTINTERPOL_VERSION}.jar"
 
+    # Bitwuzla is for the models with only machine integers, over which it can
+    # also interpolate, arrays included; the tests that need it skip themselves
+    # when it is missing. It has a cache of its own because the one above is
+    # shared with kind2-pr-benchmarks.yml, which does not need it.
+    #
+    # The release for macOS arm64 is built for a newer macOS than the runner
+    # has, so Homebrew installs it there, in its current version. Neither has a
+    # build for macOS x86_64, which does without.
+    - name: Cache Bitwuzla
+      id: cache-bitwuzla
+      if: matrix.bitwuzla
+      uses: actions/cache@v6
+      with:
+        path: bitwuzla-bin
+        key: bitwuzla-${{ matrix.name }}-${{ env.BITWUZLA_VERSION }}
+
+    - name: Download Bitwuzla (on cache miss)
+      if: matrix.bitwuzla && steps.cache-bitwuzla.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p bitwuzla-bin
+        curl -fsSL --retry 8 -o bitwuzla.zip "https://github.com/bitwuzla/bitwuzla/releases/download/${BITWUZLA_VERSION}/${{ matrix.bitwuzla }}.zip"
+        unzip -q bitwuzla.zip
+        cp "${{ matrix.bitwuzla }}"/bin/bitwuzla* bitwuzla-bin/
+
+    - name: Install Bitwuzla (Linux)
+      if: runner.os == 'Linux'
+      run: |
+        # It is linked dynamically to these, despite the name of the release
+        sudo apt-get install -y libgmp10 libmpfr6
+        sudo install bitwuzla-bin/bitwuzla /usr/local/bin/
+
+    - name: Install Bitwuzla (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: echo "${GITHUB_WORKSPACE}\\bitwuzla-bin" >> $GITHUB_PATH
+
+    - name: Install Bitwuzla (macOS arm64)
+      if: matrix.name == 'macos-arm64'
+      run: brew install bitwuzla
+
     - name: Install SMT solvers
       shell: bash
       run: |
@@ -139,6 +185,9 @@ jobs:
         set -euo pipefail
         z3 --version
         echo '(get-info :version)' | java -jar solver-bin/smtinterpol.jar
+        if [[ "${{ matrix.name }}" != "macos-x86_64" ]]; then
+          bitwuzla --version
+        fi
 
     - name: Install uv
       uses: astral-sh/setup-uv@v7
