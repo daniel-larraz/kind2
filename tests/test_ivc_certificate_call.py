@@ -144,7 +144,8 @@ def test_printed_invariants_are_split(tmp_path, model):
     args += ["--output_dir", str(tmp_path / "out")]
     args += ["--enable", "INVGENOS", "--print_invs", "true"]
     proc = run_kind2([kind2_bin, *args, str(path)])
-    out = proc.stdout.decode()
+    # Lines end with "\r\n" on Windows
+    out = proc.stdout.decode().replace("\r\n", "\n")
     assert "Minimization result" in out, out
     invs = out.split("Minimization result", 1)[1].split("\n\n")
     # The equations of `x` and `u`
