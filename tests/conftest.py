@@ -239,6 +239,14 @@ ic3ia_declined_codes = (expected_to_code["success"], expected_to_code["timeout"]
 # like, and 0 covers the check one day being able to answer.
 contractck_declined_codes = ic3ia_declined_codes
 
+
+def pytest_sessionstart(session):
+    # The tests of kmoxi skip themselves if it is not built. In CI, where it
+    # should be, that would go unnoticed.
+    if os.environ.get("GITHUB_ACTIONS") == "true" and not kmoxi_bin.exists():
+        pytest.exit(f"{kmoxi_bin} is not built (make kmoxi)", returncode=1)
+
+
 def pytest_collect_file(parent, file_path: Path):
     try:
         # We only want to collect Lucent files which live under the regression dir

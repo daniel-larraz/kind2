@@ -7,6 +7,7 @@ the first two on the standard error, and the usage text, with color codes,
 for the last.
 """
 
+import os
 import subprocess
 
 import pytest
@@ -64,7 +65,9 @@ def test_missing_file(tmp_path):
 def test_directory(tmp_path):
     # The message of the system does not name the file: the error does
     res = run_kmoxi_process(tmp_path)
-    check_error(res, ERROR, f"Error reading input file {tmp_path}: Is a directory")
+    # Windows does not let a directory be opened at all
+    reason = "Permission denied" if os.name == "nt" else "Is a directory"
+    check_error(res, ERROR, f"Error reading input file {tmp_path}: {reason}")
 
 
 def test_empty_argument():
