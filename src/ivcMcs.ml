@@ -641,7 +641,25 @@ let remove_other_props sys prop_names =
   let sys = TS.fold_subsystems ~include_top:false (aux []) sys sys
   in aux prop_names sys sys
 
+(* The conjuncts of an invariant, each under the guards of the conjunction *)
+let rec split_guarded_inv t =
+  match Term.destruct t with
+  | Term.T.App (s, l) when Symbol.node_of_symbol s == `AND ->
+    List.concat_map split_guarded_inv l
+  | Term.T.App (s, [guard; t']) when Symbol.node_of_symbol s == `IMPLIES ->
+    split_guarded_inv t'
+    |> List.map (fun t' -> Term.mk_implies [guard; t'])
+  | _ -> [t]
+
+(* The invariants are split, so that the candidates that still hold in a
+   system without some of the equations are not lost with those that do not:
+   without them, the properties may not be provable, and the analysis of the
+   system may not terminate *)
 let add_as_candidate os_invs sys =
+  let os_invs =
+    List.concat_map split_guarded_inv os_invs
+    |> List.sort_uniq Term.compare
+  in
   let _cnt = ref 0 in
   let cnt () =
     _cnt := !_cnt + 1 ;

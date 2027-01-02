@@ -92,19 +92,63 @@ def test_certificate_of_call(tmp_path, sub, call, engine, option):
         assert len(cores) == 1, objs
 
 
-def test_irrelevant_equations(tmp_path):
-    """The equations of the called node are only in the IVC if needed"""
+# The same, without a local variable that the front end inlines
+irrelevant_no_inlined = irrelevant.replace("z, w, v: int", "z, w: int").replace(
+    "  v = w * 2;\n  u = v + 1;\n", "  u = w + 1;\n"
+)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--ivc_approximate", "false"],
+        ["--ivc_must_set", "true"],
+        ["--ivc_all", "true"],
+    ],
+    ids=["minimal", "must_set", "all"],
+)
+@pytest.mark.parametrize("engine", ["INVGEN", "INVGENOS"])
+@pytest.mark.parametrize(
+    "model", [irrelevant, irrelevant_no_inlined], ids=["inlined", "no_inlined"]
+)
+def test_irrelevant_equations(tmp_path, model, engine, options):
+    """The equations of the called node are only in the IVC if needed, and the
+    analyses of the systems without some of them terminate"""
     objs = run(
         tmp_path,
-        irrelevant,
-        ["--enable", "INVGENOS", "--enable", "BMC", "--enable", "IND"]
-        + ["--ivc", "true", "--ivc_approximate", "false"],
+        model,
+        ["--enable", engine, "--enable", "BMC", "--enable", "IND"]
+        + ["--ivc", "true", *options],
     )
     cores = [obj for obj in objs if obj.get("objectType") == "modelElementSet"]
-    assert len(cores) == 1, objs
-    names = {
-        element["name"]
-        for node in cores[0]["nodes"]
-        for element in node["elements"]
-    }
-    assert names == {"z", "x"}, cores
+    # The MUST set is reported in addition to the IVC
+    classes = ["must", "ivc"] if "--ivc_must_set" in options else ["ivc"]
+    assert [core["class"] for core in cores] == classes, objs
+    for core in cores:
+        names = {
+            element["name"]
+            for node in core["nodes"]
+            for element in node["elements"]
+        }
+        assert names == {"z", "x"}, core
+
+
+@pytest.mark.parametrize(
+    "model", [irrelevant, irrelevant_no_inlined], ids=["inlined", "no_inlined"]
+)
+def test_printed_invariants_are_split(tmp_path, model):
+    """Each equation of the called node is in an invariant of its own"""
+    path = tmp_path / "model.luce"
+    path.write_text(model)
+    args = [arg for pair in common_args.items() for arg in pair]
+    args += ["--output_dir", str(tmp_path / "out")]
+    args += ["--enable", "INVGENOS", "--print_invs", "true"]
+    proc = run_kind2([kind2_bin, *args, str(path)])
+    out = proc.stdout.decode()
+    assert "Minimization result" in out, out
+    invs = out.split("Minimization result", 1)[1].split("\n\n")
+    # The equations of `x` and `u`
+    x_eq = [inv for inv in invs if "sub[0].x = sub[0].z" in inv]
+    u_eq = [inv for inv in invs if "sub[0].u = (" in inv]
+    assert x_eq, out
+    assert not any(inv in u_eq for inv in x_eq), out

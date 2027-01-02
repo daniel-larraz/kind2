@@ -2698,10 +2698,13 @@ let instantiate_in_caller { global_consts } map_up t =
    and is inductive on its own, so that one that is needed does not bring the
    others. *)
 let split_state_invariant t =
+  (* The front end binds the local variables it inlines with a let over the
+     conjunction: [Term.destruct] distributes it over the conjuncts *)
   let rec all_conjuncts t =
-    match conjuncts t with
-    | [t'] when Term.equal t t' -> [t]
-    | l -> List.concat_map all_conjuncts l
+    match Term.destruct t with
+    | Term.T.App (s, l) when Symbol.node_of_symbol s == `AND ->
+      List.concat_map all_conjuncts l
+    | _ -> [t]
   in
   let under guard t =
     all_conjuncts t |> List.map (fun t -> Term.mk_implies [guard; t])
