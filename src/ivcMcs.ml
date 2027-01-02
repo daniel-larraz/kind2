@@ -650,6 +650,8 @@ let rec split_guarded_inv t =
     split_guarded_inv t'
     |> List.map (fun t' -> Term.mk_implies [guard; t'])
   | _ -> [t]
+  (* A quantified term, possibly under a let *)
+  | exception Invalid_argument _ -> [t]
 
 (* The invariants are split, so that the candidates that still hold in a
    system without some of the equations are not lost with those that do not:

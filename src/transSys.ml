@@ -2705,6 +2705,8 @@ let split_state_invariant t =
     | Term.T.App (s, l) when Symbol.node_of_symbol s == `AND ->
       List.concat_map all_conjuncts l
     | _ -> [t]
+    (* A quantified term, possibly under a let *)
+    | exception Invalid_argument _ -> [t]
   in
   let under guard t =
     all_conjuncts t |> List.map (fun t -> Term.mk_implies [guard; t])

@@ -321,3 +321,32 @@ def test_carried_over(tmp_path):
         and obj["answer"]["value"] == "valid"
     ]
     assert len(proofs) == 1, proc.stdout
+
+
+# The equations of the sets are quantified terms, and that of `s` is under the
+# let that binds `w`
+sets = """
+node sub(x: int) returns (c: int; s: set<int>; t: set<int>);
+var z: int; w: int;
+let
+  w = x * 2;
+  s = {w, 1};
+  t = {x} + s;
+  z = 1 -> pre z + 1;
+  c = if w in t then z else z + 1;
+  check "Q" c > 0;
+tel
+
+node main(x: int; b: bool) returns (c: int);
+var s, t: set<int>;
+let
+  c, s, t = when b then sub(x) else (1, {x}, {x});
+tel
+"""
+
+
+@needs_checker
+@pytest.mark.parametrize("engine", ["INVGEN", "INVGENOS"])
+def test_certificate_with_quantified_equations(tmp_path, engine):
+    """The equations of a called node can be quantified terms"""
+    check_certificate(tmp_path, sets, ["--enable", engine])
