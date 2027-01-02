@@ -102,17 +102,21 @@ def cases_of(sort):
     ]
 
 
-def answer(solver, sort, kind, expected):
-    """The answer of `solver`: Bitwuzla cannot prove a query unsatisfiable
-    with an equality with a constant array too wide to rewrite, as on main"""
-    if solver == "bitwuzla" and sort is wide and kind.startswith("const"):
-        return "unknown" if expected == "unsat" else expected
-    return expected
+def answers(solver, sort, kind, expected):
+    """The possible answers of `solver`: Bitwuzla 0.9 cannot prove a query
+    unsatisfiable with an equality with a constant array too wide to rewrite,
+    but 0.11 can"""
+    if (
+        solver == "bitwuzla" and sort is wide and kind.startswith("const")
+        and expected == "unsat"
+    ):
+        return ["unsat", "unknown"]
+    return [expected]
 
 
 cases = [
     pytest.param(
-        solver, sort, init, reachable, answer(solver, sort, kind, expected),
+        solver, sort, init, reachable, answers(solver, sort, kind, expected),
         id=f"{solver}-{name}-{kind}-{expected}",
     )
     for solver in ["z3", "bitwuzla"]
@@ -130,9 +134,9 @@ def check(tmp_path, solver, model, expected):
     # An unknown answer comes at the timeout
     stdout, stderr = run_kmoxi(
         path, "--smt_solver", solver, "--enable", "BMC", "--enable", "IND",
-        timeout=2 if expected == "unknown" else 10,
+        timeout=2 if "unknown" in expected else 10,
     )
-    assert query_answer(stdout) == expected, stdout + stderr
+    assert query_answer(stdout) in expected, stdout + stderr
 
 
 @pytest.mark.parametrize("solver, sort, init, reachable, expected", cases)
@@ -161,7 +165,7 @@ all_equal = """
 
 @pytest.mark.parametrize("solver", ["z3", "bitwuzla"])
 def test_array_disequality_all_elements(tmp_path, solver):
-    check(tmp_path, solver, all_equal, "unsat")
+    check(tmp_path, solver, all_equal, ["unsat"])
 
 
 def many_arrays(n):
@@ -189,4 +193,4 @@ def test_many_large_arrays(tmp_path, solver):
     # Expanding every equality between arrays, and every array that the path
     # compression of k-induction passes, made Bitwuzla answer unknown after
     # 60 s on 50 arrays, rather than in 0.05 s
-    check(tmp_path, solver, many_arrays(50), "unsat")
+    check(tmp_path, solver, many_arrays(50), ["unsat"])
